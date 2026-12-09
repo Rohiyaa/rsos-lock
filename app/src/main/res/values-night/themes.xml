@@ -1,0 +1,18 @@
+<resources>
+    <style name="Theme.RSOSLock" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/cyan_accent</item>
+        <item name="colorPrimaryVariant">@color/cyan_primary</item>
+        <item name="colorOnPrimary">@color/oled_bg</item>
+        <item name="colorSecondary">@color/cyan_accent</item>
+        <item name="colorSecondaryVariant">@color/cyan_primary</item>
+        <item name="colorOnSecondary">@color/oled_bg</item>
+        <item name="colorSurface">@color/surface_card</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="android:windowBackground">@color/oled_bg</item>
+        <item name="android:statusBarColor">@color/oled_bg</item>
+        <item name="android:navigationBarColor">@color/oled_bg</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

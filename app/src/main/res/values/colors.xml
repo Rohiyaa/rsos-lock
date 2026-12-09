@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="oled_bg">#0A0B0E</color>
+    <color name="surface_card">#14171F</color>
+    <color name="surface_elevated">#1B202C</color>
+    <color name="border_subtle">#1E2330</color>
+    <color name="border_keypad">#283042</color>
+
+    <color name="cyan_accent">#38BDF8</color>
+    <color name="cyan_primary">#0284C7</color>
+    <color name="cyan_glow">#7DD3FC</color>
+
+    <color name="green_active">#22C55E</color>
+    <color name="amber_warning">#F59E0B</color>
+    <color name="red_error">#EF4444</color>
+    <color name="red_banner_bg">#1C1215</color>
+    <color name="amber_red_banner_bg">#231612</color>
+
+    <color name="text_primary">#F8FAFC</color>
+    <color name="text_secondary">#94A3B8</color>
+    <color name="text_muted">#64748B</color>
+
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

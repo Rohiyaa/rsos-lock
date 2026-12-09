@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RSOS Lock</string>
+    <string name="rsos_lock_badge">RSOS LOCK</string>
+    <string name="services_active">Services Active</string>
+    <string name="enter_pin">Enter PIN</string>
+    <string name="swipe_to_unlock">Swipe to unlock →</string>
+    <string name="power_warning_title">Unlock First</string>
+    <string name="power_warning_message">Shutdown and restart are disabled while RSOS Lock is active</string>
+</resources>
