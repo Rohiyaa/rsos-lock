@@ -33,6 +33,12 @@ class SecurityPrefs private constructor(context: Context) : LockoutStore {
             prefs.edit().putBoolean(KEY_BLOCK_NOTIFICATION_PANEL, value).commit()
         }
 
+    var faceRecognitionEnabled: Boolean
+        get() = prefs.getBoolean(KEY_FACE_RECOGNITION_ENABLED, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_FACE_RECOGNITION_ENABLED, value).apply()
+        }
+
     override var failedAttempts: Int
         get() = prefs.getInt(KEY_FAILED_ATTEMPTS, 0)
         set(value) {
@@ -112,6 +118,7 @@ class SecurityPrefs private constructor(context: Context) : LockoutStore {
         private const val KEY_BLOCK_NOTIFICATION_PANEL = "block_notification_panel_on_lock"
         private const val KEY_FAILED_ATTEMPTS = "failed_attempts"
         private const val KEY_LOCKOUT_UNTIL_EPOCH_MS = "lockout_until_epoch_ms"
+        private const val KEY_FACE_RECOGNITION_ENABLED = "face_recognition_enabled"
 
         const val MIN_PIN_LENGTH = 4
         const val MAX_PIN_LENGTH = 6
