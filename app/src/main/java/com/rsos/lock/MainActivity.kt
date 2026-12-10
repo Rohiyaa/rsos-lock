@@ -1,10 +1,12 @@
 package com.rsos.lock
 
+import android.Manifest
 import android.animation.ObjectAnimator
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.CountDownTimer
@@ -25,15 +27,21 @@ import android.view.WindowManager
 import android.view.animation.CycleInterpolator
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.rsos.lock.data.FaceRepository
 import com.rsos.lock.databinding.ActivityMainBinding
 import com.rsos.lock.databinding.DialogLauncherPickerBinding
 import com.rsos.lock.databinding.DialogPinSetupBinding
+import com.rsos.lock.face.FaceRecognitionManager
+import com.rsos.lock.ui.FaceControlPanel
+import com.rsos.lock.ui.FaceEnrollmentActivity
+import com.rsos.lock.ui.FaceRecognitionView
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -50,9 +58,31 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var securityPrefs: SecurityPrefs
     private lateinit var lockoutManager: LockoutManager
+    private lateinit var faceRepository: FaceRepository
+    private lateinit var faceRecognitionManager: FaceRecognitionManager
+    private lateinit var faceRecognitionView: FaceRecognitionView
+    private lateinit var faceControlPanel: FaceControlPanel
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val currentPinInput = StringBuilder()
+
+    private val faceEnrollmentLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        isOpeningExternalSettings = false
+        if (isControlPanelOpen) {
+            faceControlPanel.refresh()
+        }
+    }
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        isOpeningExternalSettings = false
+        if (isControlPanelOpen) {
+            faceControlPanel.refresh()
+        }
+    }
 
     private var isControlPanelOpen = false
     private var isEvaluatingPinError = false
@@ -111,6 +141,22 @@ class MainActivity : AppCompatActivity() {
     private val timeTickReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             updateClockAndDate()
+            faceRecognitionView.refreshTimeGreetingIfVisible()
+        }
+    }
+
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    faceRecognitionManager.resetForNewWakeSession()
+                    faceRecognitionView.clear()
+                }
+
+                Intent.ACTION_SCREEN_ON -> {
+                    maybeStartFaceRecognition()
+                }
+            }
         }
     }
 
@@ -130,6 +176,32 @@ class MainActivity : AppCompatActivity() {
 
         securityPrefs = SecurityPrefs.getInstance(this)
         lockoutManager = LockoutManager(securityPrefs)
+        faceRepository = FaceRepository.getInstance(this)
+        faceRecognitionManager = FaceRecognitionManager(this, faceRepository)
+        faceRecognitionView = FaceRecognitionView(binding)
+        faceControlPanel = FaceControlPanel(
+            activity = this,
+            binding = binding,
+            securityPrefs = securityPrefs,
+            repository = faceRepository,
+            onLaunchEnrollment = { userId, userName ->
+                launchFaceEnrollment(userId, userName)
+            },
+            onRequestCameraPermission = {
+                requestCameraPermissionFromControlPanel()
+            },
+            onShowDialog = { dialog ->
+                activeModalDialog?.dismiss()
+                activeModalDialog = dialog
+                dialog.setOnDismissListener {
+                    if (activeModalDialog === dialog) activeModalDialog = null
+                }
+            },
+            onProfilesChanged = {
+                faceRecognitionManager.resetForNewWakeSession()
+                faceRecognitionView.clear()
+            }
+        )
 
         setShowWhenLocked(true)
         window.attributes = window.attributes.apply {
@@ -159,6 +231,7 @@ class MainActivity : AppCompatActivity() {
         setupBackPressHandler()
         setupLockScreenInputs()
         setupControlPanelActions()
+        faceControlPanel.setup()
         setupPowerBanner()
         registerReceivers()
 
@@ -189,6 +262,8 @@ class MainActivity : AppCompatActivity() {
             } else {
                 resetPinBuffer()
                 renderLockScreenMode()
+                faceRecognitionView.refreshTimeGreetingIfVisible()
+                maybeStartFaceRecognition()
             }
         } else {
             applySystemUiGuards()
@@ -203,6 +278,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         isForegroundActive = false
+        faceRecognitionManager.stopRecognition(resetMatchState = false)
         if (securityPrefs.isLocked && !isOpeningExternalSettings && isDeviceInteractive()) {
             LockMonitorService.scheduleEscapeCheck(this)
         }
@@ -210,6 +286,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        faceRecognitionManager.stopRecognition(resetMatchState = false)
         if (securityPrefs.isLocked && !isOpeningExternalSettings && isDeviceInteractive()) {
             LockMonitorService.scheduleEscapeCheck(this)
         }
@@ -232,6 +309,7 @@ class MainActivity : AppCompatActivity() {
         if (hasFocus) {
             stopShadeCollapseLoop()
             applySystemUiGuards()
+            maybeStartFaceRecognition()
         } else if (
             !isOpeningExternalSettings &&
             activeModalDialog?.isShowing != true &&
@@ -240,6 +318,9 @@ class MainActivity : AppCompatActivity() {
             // Monitor/dismiss Power Menu, Notification Shade (if blocked), or Recents gesture immediately
             startShadeCollapseLoop()
             applySystemUiGuards()
+        } else if (!isDeviceInteractive()) {
+            faceRecognitionManager.resetForNewWakeSession()
+            faceRecognitionView.clear()
         }
     }
 
@@ -272,11 +353,14 @@ class MainActivity : AppCompatActivity() {
             isControlPanelOpen = false
             resetPinBuffer()
             binding.swipeToUnlockView.resetImmediate()
+            faceRecognitionManager.resetForNewWakeSession()
+            faceRecognitionView.clear()
             applySystemUiGuards()
             updateGestureExclusionRects()
             RootPropertyHelper.setLockedPropertyAsync(true)
             LockMonitorService.syncOverlayGuards(this, suspendTemporarily = false)
             renderScreenState()
+            maybeStartFaceRecognition()
 
             if (showPowerWarn) {
                 showPowerWarningBanner()
@@ -284,6 +368,8 @@ class MainActivity : AppCompatActivity() {
         } else {
             // Opened directly from launcher while unlocked -> show Control Panel without re-locking
             isControlPanelOpen = true
+            faceRecognitionManager.resetForNewWakeSession()
+            faceRecognitionView.clear()
             applySystemUiGuards()
             updateGestureExclusionRects()
             LockMonitorService.syncOverlayGuards(this, suspendTemporarily = false)
@@ -326,6 +412,7 @@ class MainActivity : AppCompatActivity() {
                         isControlPanelOpen = false
                         resetPinBuffer()
                         renderScreenState()
+                        maybeStartFaceRecognition()
                     }
                     // Otherwise consume Back press completely while locked
                 } else {
@@ -394,6 +481,7 @@ class MainActivity : AppCompatActivity() {
                 isControlPanelOpen = false
                 resetPinBuffer()
                 renderScreenState()
+                maybeStartFaceRecognition()
             } else {
                 finish()
             }
@@ -403,11 +491,14 @@ class MainActivity : AppCompatActivity() {
             securityPrefs.isLocked = true
             isControlPanelOpen = false
             resetPinBuffer()
+            faceRecognitionManager.resetForNewWakeSession()
+            faceRecognitionView.clear()
             applySystemUiGuards()
             updateGestureExclusionRects()
             RootPropertyHelper.setLockedPropertyAsync(true)
             LockMonitorService.syncOverlayGuards(this, suspendTemporarily = false)
             renderScreenState()
+            maybeStartFaceRecognition()
         }
 
         binding.btnSetOrUpdatePin.setOnClickListener {
@@ -475,6 +566,17 @@ class MainActivity : AppCompatActivity() {
             powerLongPressReceiver,
             powerFilter,
             ContextCompat.RECEIVER_EXPORTED
+        )
+
+        val screenFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        ContextCompat.registerReceiver(
+            this,
+            screenStateReceiver,
+            screenFilter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
         )
     }
 
@@ -671,6 +773,8 @@ class MainActivity : AppCompatActivity() {
         isControlPanelOpen = false
         stopShadeCollapseLoop()
         dismissPowerWarningBanner()
+        faceRecognitionManager.resetForNewWakeSession()
+        faceRecognitionView.clear()
 
         RootPropertyHelper.setLockedPropertyAsync(false)
         RootPropertyHelper.clearStatusBarDisableFlagsAsync()
@@ -694,6 +798,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun openControlPanel() {
         isControlPanelOpen = true
+        faceRecognitionManager.resetForNewWakeSession()
+        faceRecognitionView.clear()
         renderScreenState()
     }
 
@@ -721,6 +827,9 @@ class MainActivity : AppCompatActivity() {
         binding.switchBlockNotifPanel.isChecked = blockNotif
         isUpdatingNotifSwitchUi = false
         updateNotifGuardBadge(blockNotif)
+
+        // Face Recognition card
+        faceControlPanel.refresh()
 
         // Target Main Launcher card
         val targetPkg = securityPrefs.getTargetLauncher()
@@ -1077,9 +1186,51 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun maybeStartFaceRecognition() {
+        if (isDestroyed || isFinishing) return
+        if (!isForegroundActive || !hasWindowFocus()) return
+        if (!securityPrefs.isLocked || isControlPanelOpen) return
+        if (!securityPrefs.faceRecognitionEnabled) return
+        if (activeModalDialog?.isShowing == true) return
+        if (!isDeviceInteractive()) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        faceRecognitionManager.startRecognition(this) { result ->
+            if (!isDestroyed && securityPrefs.isLocked && !isControlPanelOpen) {
+                faceRecognitionView.render(result)
+            }
+        }
+    }
+
+    private fun launchFaceEnrollment(userId: Long?, userName: String?) {
+        isOpeningExternalSettings = true
+        stopShadeCollapseLoop()
+        faceRecognitionManager.resetForNewWakeSession()
+        LockMonitorService.syncOverlayGuards(this, suspendTemporarily = true)
+        faceEnrollmentLauncher.launch(FaceEnrollmentActivity.createIntent(this, userId, userName))
+    }
+
+    private fun requestCameraPermissionFromControlPanel() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            faceControlPanel.refresh()
+            return
+        }
+        isOpeningExternalSettings = true
+        stopShadeCollapseLoop()
+        LockMonitorService.syncOverlayGuards(this, suspendTemporarily = true)
+        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         isForegroundActive = false
+        faceRecognitionManager.release()
         stopShadeCollapseLoop()
         lockoutTimer?.cancel()
         powerWarningDismissRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -1090,6 +1241,10 @@ class MainActivity : AppCompatActivity() {
         }
         try {
             unregisterReceiver(powerLongPressReceiver)
+        } catch (_: Exception) {
+        }
+        try {
+            unregisterReceiver(screenStateReceiver)
         } catch (_: Exception) {
         }
     }
