@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Rect
+import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.os.Handler
@@ -31,6 +32,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -42,9 +44,7 @@ import com.rsos.lock.face.FaceRecognitionManager
 import com.rsos.lock.ui.FaceControlPanel
 import com.rsos.lock.ui.FaceEnrollmentActivity
 import com.rsos.lock.ui.FaceRecognitionView
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -88,6 +88,8 @@ class MainActivity : AppCompatActivity() {
     private var isEvaluatingPinError = false
     private var isOpeningExternalSettings = false
     private var isUpdatingNotifSwitchUi = false
+    private var isUpdatingDisplayUi = false
+    private var lastBatteryState: BatteryStatusHelper.BatteryUiState? = null
 
     private var lockoutTimer: CountDownTimer? = null
     private var activeModalDialog: AlertDialog? = null
@@ -145,6 +147,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_BATTERY_CHANGED) {
+                lastBatteryState = BatteryStatusHelper.fromIntent(intent)
+                renderBatteryUi()
+            }
+        }
+    }
+
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -154,6 +165,8 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 Intent.ACTION_SCREEN_ON -> {
+                    updateClockAndDate()
+                    refreshBatteryStatus()
                     maybeStartFaceRecognition()
                 }
             }
@@ -251,6 +264,7 @@ class MainActivity : AppCompatActivity() {
         stopShadeCollapseLoop()
         LockMonitorService.clearWakeFallbackNotification(this)
         updateClockAndDate()
+        refreshBatteryStatus()
 
         if (securityPrefs.isLocked) {
             applySystemUiGuards()
@@ -522,6 +536,40 @@ class MainActivity : AppCompatActivity() {
             LockMonitorService.syncOverlayGuards(this, suspendTemporarily = false)
         }
 
+        binding.switchShowTime.setOnCheckedChangeListener { _, isChecked ->
+            if (isUpdatingDisplayUi) return@setOnCheckedChangeListener
+            securityPrefs.showLockScreenTime = isChecked
+            updateDisplayBadge()
+            updateClockAndDate()
+        }
+
+        binding.toggleTimeFormat.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isUpdatingDisplayUi || !isChecked) return@addOnButtonCheckedListener
+            val use24Hour = checkedId == R.id.btnTimeFormat24h
+            securityPrefs.use24HourTimeFormat = use24Hour
+            updateTimeFormatButtonsUi(use24Hour)
+            updateDisplayBadge()
+            updateClockAndDate()
+        }
+
+        binding.switchShowBatteryBar.setOnCheckedChangeListener { _, isChecked ->
+            if (isUpdatingDisplayUi) return@setOnCheckedChangeListener
+            securityPrefs.showBatteryProgressBar = isChecked
+            renderBatteryUi()
+        }
+
+        binding.switchShowBatteryPercent.setOnCheckedChangeListener { _, isChecked ->
+            if (isUpdatingDisplayUi) return@setOnCheckedChangeListener
+            securityPrefs.showBatteryPercentage = isChecked
+            renderBatteryUi()
+        }
+
+        binding.switchShowBatteryStatus.setOnCheckedChangeListener { _, isChecked ->
+            if (isUpdatingDisplayUi) return@setOnCheckedChangeListener
+            securityPrefs.showBatteryChargingStatus = isChecked
+            renderBatteryUi()
+        }
+
         binding.btnFixOverlay.setOnClickListener {
             isOpeningExternalSettings = true
             stopShadeCollapseLoop()
@@ -578,10 +626,19 @@ class MainActivity : AppCompatActivity() {
             screenFilter,
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
+
+        val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        ContextCompat.registerReceiver(
+            this,
+            batteryReceiver,
+            batteryFilter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
     }
 
     private fun renderScreenState() {
         updateClockAndDate()
+        refreshBatteryStatus()
         if (isControlPanelOpen) {
             binding.lockScreenContainer.visibility = View.GONE
             binding.controlPanelContainer.visibility = View.VISIBLE
@@ -827,6 +884,21 @@ class MainActivity : AppCompatActivity() {
         binding.switchBlockNotifPanel.isChecked = blockNotif
         isUpdatingNotifSwitchUi = false
         updateNotifGuardBadge(blockNotif)
+
+        // Lock Screen Display (Clock & Battery) card
+        val showTime = securityPrefs.showLockScreenTime
+        val use24Hour = securityPrefs.use24HourTimeFormat
+        isUpdatingDisplayUi = true
+        binding.switchShowTime.isChecked = showTime
+        binding.toggleTimeFormat.check(
+            if (use24Hour) R.id.btnTimeFormat24h else R.id.btnTimeFormat12h
+        )
+        binding.switchShowBatteryBar.isChecked = securityPrefs.showBatteryProgressBar
+        binding.switchShowBatteryPercent.isChecked = securityPrefs.showBatteryPercentage
+        binding.switchShowBatteryStatus.isChecked = securityPrefs.showBatteryChargingStatus
+        isUpdatingDisplayUi = false
+        updateTimeFormatButtonsUi(use24Hour)
+        updateDisplayBadge()
 
         // Face Recognition card
         faceControlPanel.refresh()
@@ -1147,10 +1219,88 @@ class MainActivity : AppCompatActivity() {
         return pm.isInteractive
     }
 
+    private fun updateTimeFormatButtonsUi(use24Hour: Boolean) {
+        val selectedBg = ContextCompat.getColorStateList(this, R.color.cyan_primary)
+        val unselectedBg = ContextCompat.getColorStateList(this, android.R.color.transparent)
+        val selectedText = ContextCompat.getColor(this, R.color.white)
+        val unselectedText = ContextCompat.getColor(this, R.color.text_secondary)
+
+        binding.btnTimeFormat24h.backgroundTintList = if (use24Hour) selectedBg else unselectedBg
+        binding.btnTimeFormat24h.setTextColor(if (use24Hour) selectedText else unselectedText)
+
+        binding.btnTimeFormat12h.backgroundTintList = if (!use24Hour) selectedBg else unselectedBg
+        binding.btnTimeFormat12h.setTextColor(if (!use24Hour) selectedText else unselectedText)
+    }
+
+    private fun updateDisplayBadge() {
+        if (!securityPrefs.showLockScreenTime) {
+            binding.tvDisplayBadge.text = "Time Hidden"
+            binding.tvDisplayBadge.setTextColor(ContextCompat.getColor(this, R.color.amber_warning))
+        } else if (securityPrefs.use24HourTimeFormat) {
+            binding.tvDisplayBadge.text = "24-Hour"
+            binding.tvDisplayBadge.setTextColor(ContextCompat.getColor(this, R.color.cyan_accent))
+        } else {
+            binding.tvDisplayBadge.text = "12-Hour"
+            binding.tvDisplayBadge.setTextColor(ContextCompat.getColor(this, R.color.cyan_accent))
+        }
+    }
+
+    private fun refreshBatteryStatus() {
+        val stickyIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        if (stickyIntent != null) {
+            lastBatteryState = BatteryStatusHelper.fromIntent(stickyIntent)
+        }
+        renderBatteryUi()
+    }
+
+    private fun renderBatteryUi() {
+        val showBar = securityPrefs.showBatteryProgressBar
+        val showPercent = securityPrefs.showBatteryPercentage
+        val showStatus = securityPrefs.showBatteryChargingStatus
+
+        if (!showBar && !showPercent && !showStatus) {
+            binding.batteryContainer.visibility = View.GONE
+            return
+        }
+
+        binding.batteryContainer.visibility = View.VISIBLE
+        val state = lastBatteryState ?: BatteryStatusHelper.fromIntent(null)
+
+        if (showBar) {
+            binding.progressBattery.visibility = View.VISIBLE
+            binding.progressBattery.progress = state.percentage
+            val layerDrawable = binding.progressBattery.progressDrawable?.mutate() as? LayerDrawable
+            if (layerDrawable != null) {
+                binding.progressBattery.progressDrawable = layerDrawable
+                layerDrawable.findDrawableByLayerId(android.R.id.progress)?.let { progressLayer ->
+                    DrawableCompat.setTint(progressLayer, state.barColorArgb)
+                }
+            }
+        } else {
+            binding.progressBattery.visibility = View.GONE
+        }
+
+        binding.tvBatteryChargingStatus.visibility = if (showStatus) View.VISIBLE else View.GONE
+        binding.tvBatteryChargingStatus.text = state.statusLabel
+
+        binding.tvBatteryPercent.visibility = if (showPercent) View.VISIBLE else View.GONE
+        binding.tvBatteryPercent.text = "${state.percentage}%"
+
+        binding.batteryMetaRow.visibility = if (showStatus || showPercent) View.VISIBLE else View.GONE
+    }
+
     private fun updateClockAndDate() {
         val now = Date()
-        binding.tvClock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
-        binding.tvDate.text = SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(now)
+        binding.tvDate.text = ClockFormatter.formatDateText(now)
+        if (securityPrefs.showLockScreenTime) {
+            binding.tvClock.visibility = View.VISIBLE
+            binding.tvClock.text = ClockFormatter.formatStyledClock(
+                now,
+                use24Hour = securityPrefs.use24HourTimeFormat
+            )
+        } else {
+            binding.tvClock.visibility = View.GONE
+        }
     }
 
     private fun shakePinDots() {
@@ -1245,6 +1395,10 @@ class MainActivity : AppCompatActivity() {
         }
         try {
             unregisterReceiver(screenStateReceiver)
+        } catch (_: Exception) {
+        }
+        try {
+            unregisterReceiver(batteryReceiver)
         } catch (_: Exception) {
         }
     }

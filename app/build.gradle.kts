@@ -13,8 +13,8 @@ android {
         applicationId = "com.rsos.lock"
         minSdk = 31
         targetSdk = 31
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

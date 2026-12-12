@@ -39,6 +39,36 @@ class SecurityPrefs private constructor(context: Context) : LockoutStore {
             prefs.edit().putBoolean(KEY_FACE_RECOGNITION_ENABLED, value).apply()
         }
 
+    var showLockScreenTime: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_LOCK_SCREEN_TIME, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SHOW_LOCK_SCREEN_TIME, value).apply()
+        }
+
+    var use24HourTimeFormat: Boolean
+        get() = prefs.getBoolean(KEY_USE_24_HOUR_TIME_FORMAT, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_USE_24_HOUR_TIME_FORMAT, value).apply()
+        }
+
+    var showBatteryProgressBar: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_BATTERY_PROGRESS_BAR, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SHOW_BATTERY_PROGRESS_BAR, value).apply()
+        }
+
+    var showBatteryPercentage: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_BATTERY_PERCENTAGE, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SHOW_BATTERY_PERCENTAGE, value).apply()
+        }
+
+    var showBatteryChargingStatus: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_BATTERY_CHARGING_STATUS, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SHOW_BATTERY_CHARGING_STATUS, value).apply()
+        }
+
     override var failedAttempts: Int
         get() = prefs.getInt(KEY_FAILED_ATTEMPTS, 0)
         set(value) {
@@ -119,6 +149,11 @@ class SecurityPrefs private constructor(context: Context) : LockoutStore {
         private const val KEY_FAILED_ATTEMPTS = "failed_attempts"
         private const val KEY_LOCKOUT_UNTIL_EPOCH_MS = "lockout_until_epoch_ms"
         private const val KEY_FACE_RECOGNITION_ENABLED = "face_recognition_enabled"
+        private const val KEY_SHOW_LOCK_SCREEN_TIME = "show_lock_screen_time"
+        private const val KEY_USE_24_HOUR_TIME_FORMAT = "use_24_hour_time_format"
+        private const val KEY_SHOW_BATTERY_PROGRESS_BAR = "show_battery_progress_bar"
+        private const val KEY_SHOW_BATTERY_PERCENTAGE = "show_battery_percentage"
+        private const val KEY_SHOW_BATTERY_CHARGING_STATUS = "show_battery_charging_status"
 
         const val MIN_PIN_LENGTH = 4
         const val MAX_PIN_LENGTH = 6
