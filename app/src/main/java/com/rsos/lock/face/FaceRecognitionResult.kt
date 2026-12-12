@@ -16,11 +16,18 @@ sealed class FaceRecognitionResult {
         val userName: String,
         val similarity: Float
     ) : FaceRecognitionResult()
-    data class Unmatched(val bestSimilarity: Float) : FaceRecognitionResult()
+    data class Unmatched(
+        val bestSimilarity: Float,
+        val nonMatchConfidence: Float = 0f
+    ) : FaceRecognitionResult()
     data class CameraError(val reason: String) : FaceRecognitionResult()
 }
 
 object GreetingFormatter {
+
+    fun shouldShowIntruderGreeting(nonMatchConfidence: Float): Boolean {
+        return nonMatchConfidence > FaceMatcher.INTRUDER_CONFIDENCE_THRESHOLD
+    }
 
     fun timeGreeting(calendar: Calendar = Calendar.getInstance()): String {
         return greetingForHour(calendar.get(Calendar.HOUR_OF_DAY))

@@ -17,7 +17,10 @@ sealed class FaceMatchDecision {
         val secondBestScore: Float?
     ) : FaceMatchDecision()
 
-    data class Unknown(val bestScore: Float) : FaceMatchDecision()
+    data class Unknown(
+        val bestScore: Float,
+        val nonMatchConfidence: Float = FaceMatcher.computeNonMatchConfidence(bestScore)
+    ) : FaceMatchDecision()
 }
 
 /**
@@ -42,7 +45,8 @@ class FaceMatcher(
     ): FaceMatchDecision {
         if (enrolledUsers.isEmpty()) return FaceMatchDecision.NoEnrolledUsers
 
-        val normalizedProbe = normalizeCopy(probeEmbedding) ?: return FaceMatchDecision.Unknown(0f)
+        val normalizedProbe = normalizeCopy(probeEmbedding)
+            ?: return FaceMatchDecision.Unknown(bestScore = 0f, nonMatchConfidence = 0f)
 
         val userScores = ArrayList<UserScore>(enrolledUsers.size)
         for (entry in enrolledUsers) {
@@ -79,7 +83,10 @@ class FaceMatcher(
         val second = userScores.getOrNull(1)
 
         if (best.score < matchThreshold) {
-            return FaceMatchDecision.Unknown(best.score)
+            return FaceMatchDecision.Unknown(
+                bestScore = best.score,
+                nonMatchConfidence = computeNonMatchConfidence(best.score)
+            )
         }
 
         if (second != null && (best.score - second.score) < minMargin) {
@@ -97,6 +104,10 @@ class FaceMatcher(
         )
     }
 
+    fun computeNonMatchConfidence(bestScore: Float): Float {
+        return computeNonMatchConfidence(bestScore, matchThreshold)
+    }
+
     private data class UserScore(
         val userId: Long,
         val userName: String,
@@ -107,6 +118,17 @@ class FaceMatcher(
         const val DEFAULT_MATCH_THRESHOLD = 0.62f
         const val DEFAULT_MIN_MARGIN = 0.08f
         const val DEFAULT_TOP_K = 3
+        const val INTRUDER_SIMILARITY_FLOOR = 0.25f
+        const val INTRUDER_CONFIDENCE_THRESHOLD = 0.90f
+
+        fun computeNonMatchConfidence(
+            bestScore: Float,
+            matchThreshold: Float = DEFAULT_MATCH_THRESHOLD
+        ): Float {
+            if (bestScore >= matchThreshold) return 0f
+            val span = (matchThreshold - INTRUDER_SIMILARITY_FLOOR).coerceAtLeast(1e-4f)
+            return ((matchThreshold - bestScore) / span).coerceIn(0f, 1f)
+        }
 
         fun cosineSimilarity(a: FloatArray, b: FloatArray): Float {
             if (a.size != b.size || a.isEmpty()) return 0f

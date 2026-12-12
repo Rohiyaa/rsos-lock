@@ -57,6 +57,7 @@ class FaceRecognitionManager(
     private var candidateUserId: Long? = null
     private var matchStreak = 0
     private var unmatchedStreak = 0
+    private val recentUnmatchedScores = ArrayDeque<Float>()
     private var scanGeneration = 0
     private var onResultListener: ((FaceRecognitionResult) -> Unit)? = null
 
@@ -199,6 +200,7 @@ class FaceRecognitionManager(
 
             is FaceMatchDecision.Matched -> {
                 unmatchedStreak = 0
+                recentUnmatchedScores.clear()
                 if (candidateUserId == decision.userId) {
                     matchStreak++
                 } else {
@@ -235,8 +237,25 @@ class FaceRecognitionManager(
                     is FaceMatchDecision.Unknown -> decision.bestScore
                     else -> 0f
                 }
+                recentUnmatchedScores.addLast(bestScore)
+                val maxWindow = requiredUnmatchedStreak.coerceAtLeast(1)
+                while (recentUnmatchedScores.size > maxWindow) {
+                    recentUnmatchedScores.removeFirst()
+                }
+                val smoothedScore = recentUnmatchedScores.average().toFloat()
+                val nonMatchConfidence = if (decision is FaceMatchDecision.Unknown) {
+                    matcher.computeNonMatchConfidence(smoothedScore)
+                } else {
+                    0f
+                }
                 if (unmatchedStreak >= requiredUnmatchedStreak) {
-                    dispatchResult(generation, FaceRecognitionResult.Unmatched(bestScore))
+                    dispatchResult(
+                        generation,
+                        FaceRecognitionResult.Unmatched(
+                            bestSimilarity = smoothedScore,
+                            nonMatchConfidence = nonMatchConfidence
+                        )
+                    )
                 } else {
                     dispatchResult(generation, FaceRecognitionResult.Evaluating)
                 }
@@ -256,6 +275,7 @@ class FaceRecognitionManager(
         candidateUserId = null
         matchStreak = 0
         unmatchedStreak = 0
+        recentUnmatchedScores.clear()
     }
 
     companion object {
