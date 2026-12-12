@@ -3,6 +3,7 @@ package com.rsos.lock.face
 import com.rsos.lock.data.EnrolledUserEmbeddings
 import com.rsos.lock.data.FaceUser
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.cos
@@ -99,6 +100,23 @@ class FaceMatcherTest {
 
         val decision = matcher.match(base, enrolled)
         assertTrue(decision is FaceMatchDecision.Uncertain)
+    }
+
+    @Test
+    fun `computes non-match confidence above 90 percent only for clearly low similarity`() {
+        assertEquals(0f, matcher.computeNonMatchConfidence(0.62f), 1e-4f)
+        assertEquals(0f, matcher.computeNonMatchConfidence(0.80f), 1e-4f)
+        assertEquals(1f, matcher.computeNonMatchConfidence(0.25f), 1e-4f)
+        assertEquals(1f, matcher.computeNonMatchConfidence(0.05f), 1e-4f)
+
+        val borderline = matcher.computeNonMatchConfidence(0.45f)
+        assertTrue(borderline in 0.40f..0.55f)
+        assertFalse(GreetingFormatter.shouldShowIntruderGreeting(borderline))
+
+        val highNonMatch = matcher.computeNonMatchConfidence(0.26f)
+        assertTrue(highNonMatch > 0.90f)
+        assertTrue(GreetingFormatter.shouldShowIntruderGreeting(highNonMatch))
+        assertFalse(GreetingFormatter.shouldShowIntruderGreeting(0.90f))
     }
 
     private fun basisVector(dim: Int, index: Int): FloatArray {
