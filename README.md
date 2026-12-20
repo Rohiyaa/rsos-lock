@@ -14,6 +14,11 @@ A lightweight, OLED-dark Android 12 (`API 31`) visual gatekeeper layer designed 
 | ![Lock Screen Display Controls](docs/screenshots/06-control-panel-display.png) | ![Face Recognition and Permissions Health](docs/screenshots/03-control-panel-face-permissions.png) | ![Set Security PIN Dialog](docs/screenshots/04-set-pin-dialog.png) |
 | Sliders for clock visibility, `12H`/`24H` time format, and battery bar, percentage, and charging status toggles | Offline multi-user face profiles (`7` samples), camera permission status, overlay, battery, and `su` health | 4–6 digit PIN setup modal accessible from the Control Panel |
 
+| Fingerprint Gestures (Screen-Off / Screen-On) | Fingerprint Setup & Timing Tuning |
+| :---: | :---: |
+| ![Fingerprint Gestures Controls](docs/screenshots/07-control-panel-fingerprint-gestures.png) | ![Fingerprint Setup and Timing Tuning](docs/screenshots/08-control-panel-fingerprint-setup.png) |
+| Master toggle (dims child rows when off) with Screen-Off (`Wake Screen`, `Flashlight`, `Disabled`) and Screen-On (`Lock Screen`, `RSOS Control Panel`, `Power Options`, `Flashlight`, `Open App`, `Disabled`) dropdowns | Collapsible node setup with `/dev/input/eventX` field, `Detect` picker, 5s live-tap `Test` confirmation, and `Long-tap` (`400–800 ms`) / `Double-tap` (`200–400 ms`) sliders |
+
 ## Key Features
 
 - **Non-Home Gatekeeper Architecture:** `MainActivity` intentionally omits `CATEGORY_HOME`. Unlocking forwards directly to your chosen launcher (e.g., Trebuchet), and Home, Recents, app switching, and notification gestures work natively while unlocked.
@@ -31,16 +36,25 @@ A lightweight, OLED-dark Android 12 (`API 31`) visual gatekeeper layer designed 
   - Runs 100% locally via CameraX front-camera `ImageAnalysis`, standalone Google ML Kit Face Detection, and bundled `mobilefacenet.tflite` (`112×112` RGB → `192`-D L2-normalized embedding).
   - Multi-user Room persistence (`FaceUser` + `FaceEmbedding`) encrypted at rest with Android Keystore AES-256-GCM; raw camera frames are discarded immediately after embedding extraction.
   - CameraX is bound only to the visible `MainActivity` lifecycle and stops automatically once a user is matched, on timeout, or on `ACTION_SCREEN_OFF`.
+- **Capacitive Fingerprint Gestures (No Biometrics Required):**
+  - Turns the fingerprint sensor into a state-aware capacitive hardware button inside `LockMonitorService` without Android's native screen lock or enrolled fingerprint templates.
+  - Default mapping:
+    - **Screen Off:** Single Tap / Long Tap → Wake Screen (`Double Tap` ignored).
+    - **Screen On (Home / Unlocked):** Single Tap → Lock Screen, Double Tap → Open RSOS Control Panel, Long Tap → Power Options.
+    - **Inside RSOS Lock:** All taps ignored to prevent accidental loops.
+  - Extra selectable dropdown actions: **Flashlight** toggle (both Screen-Off and Screen-On, synced via `CameraManager.TorchCallback`) and **Open App** (Screen-On / Unlocked only, with a per-gesture installed-app picker).
+  - Single blocking `su -c "exec getevent -lt /dev/input/eventX"` reader process (zero polling, no permanent wake lock, capped exponential backoff restart, auto-pause on screen off when screen-off gestures are disabled, and live reload via `OnSharedPreferenceChangeListener`).
+  - Control Panel **Fingerprint Gestures** card includes a master toggle (default **Off** until the node is confirmed), customizable dropdowns, collapsible **Setup & Timing Tuning** (`Detect`, 5s live-tap `Test`, `400–800 ms` long-tap threshold slider, `200–400 ms` double-tap window slider).
 - **Hardware, Navigation & Power-Menu Guards (While Locked):**
   - Hides navigation bars via `WindowInsetsController`, consumes Back via `OnBackPressedCallback`, and blocks `KEYCODE_VOLUME_UP`, `KEYCODE_VOLUME_DOWN`, and `KEYCODE_VOLUME_MUTE` in `dispatchKeyEvent()`.
   - Gesture-navigation escape shield (`TYPE_APPLICATION_OVERLAY` + `LockMonitorService` foreground watchdog) prevents switching to Recents or other apps while locked.
   - Configurable **Notification Panel Guard** in Control Panel hides the status bar (`shortEdges` cutout mode) and collapses pull-down attempts while locked.
   - Asynchronously toggles `persist.rsos.locked` (`1` locked / `0` unlocked) via `su -c setprop` and handles `com.rsos.lock.ACTION_POWER_LONG_PRESS` (plus root fallback focus dismissal) with an auto-dismissing `"Unlock First"` warning banner.
-- **Built-in Control Panel:** PIN-protected when locked and a PIN is set; manages Set/Update/Remove PIN, Target Main Launcher picker (excluding `com.rsos.lock`), Notification Panel Guard toggle, **Lock Screen Display** toggles (`12H`/`24H` clock and top battery indicators), **Face Recognition** user enrollment & management (Add, Edit Name, Re-enroll, Delete), and live System Permissions Health checks (`SYSTEM_ALERT_WINDOW`, battery optimization exemption, camera permission, and `su` root access).
+- **Built-in Control Panel:** PIN-protected when locked and a PIN is set; manages Set/Update/Remove PIN, Target Main Launcher picker (excluding `com.rsos.lock`), Notification Panel Guard toggle, **Lock Screen Display** toggles (`12H`/`24H` clock and top battery indicators), **Face Recognition** user enrollment & management (Add, Edit Name, Re-enroll, Delete), **Fingerprint Gestures** mapping, node detection/testing, and timing tuning, and live System Permissions Health checks (`SYSTEM_ALERT_WINDOW`, battery optimization exemption, camera permission, and `su` root access).
 
 ## Project Structure
 
-- `app/src/main/AndroidManifest.xml` — Permissions (`SYSTEM_ALERT_WINDOW`, `CAMERA`, etc.), Direct-Boot components, non-Home `MainActivity`, `FaceEnrollmentActivity`
+- `app/src/main/AndroidManifest.xml` — Permissions (`SYSTEM_ALERT_WINDOW`, `CAMERA`, `WAKE_LOCK`, etc.), `<queries>` for Home launchers and launchable apps, Direct-Boot components, non-Home `MainActivity`, `FaceEnrollmentActivity`
 - `app/src/main/assets/` — Bundled offline `mobilefacenet.tflite` model and `MODEL_INFO.md`
 - `app/src/main/java/com/rsos/lock/`
   - `MainActivity.kt` — Lock screen (Mode A / B), Control Panel, modals, hardware/nav guards, visible camera lifecycle, live clock & battery UI
@@ -52,12 +66,13 @@ A lightweight, OLED-dark Android 12 (`API 31`) visual gatekeeper layer designed 
   - `LockoutManager.kt` — Reboot-safe brute-force attempt tracking & escalating cooldowns
   - `RootPropertyHelper.kt` — Async `su` helper for `persist.rsos.locked` and focus/shade guards
   - `SwipeToUnlockView.kt` — Custom horizontal unlock slider
-  - `LauncherUtils.kt`, `LauncherAdapter.kt`, `LauncherAppInfo.kt` — Installed Home launcher discovery & forwarding
+  - `LauncherUtils.kt`, `LauncherAdapter.kt`, `LauncherAppInfo.kt` — Installed Home launcher & launchable app discovery, forwarding, and per-gesture app launching
   - `data/` — `FaceDatabase.kt`, `FaceUser.kt`, `FaceEmbedding.kt`, `FaceUserWithEmbeddings.kt`, `FaceUserDao.kt`, `EmbeddingCrypto.kt`, `FaceRepository.kt`
   - `face/` — `FaceCameraManager.kt`, `FaceDetector.kt`, `FaceEmbedder.kt`, `FaceEnrollmentManager.kt`, `FaceMatcher.kt`, `FaceRecognitionManager.kt`, `FaceRecognitionResult.kt`
-  - `ui/` — `FaceControlPanel.kt`, `FaceEnrollmentActivity.kt`, `FaceUserAdapter.kt`, `FaceRecognitionView.kt`
+  - `fingerprint/` — `FingerprintGestureConfig.kt`, `FingerprintEventParser.kt`, `FingerprintGestureDetector.kt`, `FingerprintActionExecutor.kt`, `FingerprintGestureController.kt`
+  - `ui/` — `FaceControlPanel.kt`, `FaceEnrollmentActivity.kt`, `FaceUserAdapter.kt`, `FaceRecognitionView.kt`, `FingerprintControlPanel.kt`
 - `app/src/main/res/` — OLED XML layouts, vector icons, and drawables
-- `app/src/test/java/com/rsos/lock/` — JVM unit tests (`BatteryStatusHelperTest.kt`, `ClockFormatterTest.kt`, `LockoutManagerTest.kt`, `FaceMatcherTest.kt`, `GreetingFormatterTest.kt`, `EmbeddingSerializationTest.kt`)
+- `app/src/test/java/com/rsos/lock/` — JVM unit tests (`BatteryStatusHelperTest.kt`, `ClockFormatterTest.kt`, `LockoutManagerTest.kt`, `FaceMatcherTest.kt`, `GreetingFormatterTest.kt`, `EmbeddingSerializationTest.kt`, `FingerprintEventParserTest.kt`, `FingerprintGestureDetectorTest.kt`)
 
 ## Setup & Permissions on Device
 
@@ -69,6 +84,7 @@ A lightweight, OLED-dark Android 12 (`API 31`) visual gatekeeper layer designed 
    - Allow **RSOS Lock** in **Magisk / KernelSU → Superuser** and tap **Test su** to enable `persist.rsos.locked`, power-menu dismissal, and notification shade collapse.
    - Select your **Target Main Launcher** and optionally set a 4–6 digit PIN.
    - Optionally grant **Camera** permission under **Face Recognition** and tap **+ Add User** to enroll 7 local face samples for personalized greetings.
+   - Optionally expand **Fingerprint Gestures → Setup & Timing Tuning**, tap **Detect** (or enter `/dev/input/eventX`), tap **Test** and touch the sensor to confirm it, then toggle **Enable fingerprint gesture listener** on.
 
 ## Building & Testing
 
