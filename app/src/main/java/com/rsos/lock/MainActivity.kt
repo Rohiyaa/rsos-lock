@@ -44,6 +44,7 @@ import com.rsos.lock.face.FaceRecognitionManager
 import com.rsos.lock.ui.FaceControlPanel
 import com.rsos.lock.ui.FaceEnrollmentActivity
 import com.rsos.lock.ui.FaceRecognitionView
+import com.rsos.lock.ui.FingerprintControlPanel
 import java.util.Date
 
 class MainActivity : AppCompatActivity() {
@@ -62,6 +63,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var faceRecognitionManager: FaceRecognitionManager
     private lateinit var faceRecognitionView: FaceRecognitionView
     private lateinit var faceControlPanel: FaceControlPanel
+    private lateinit var fingerprintControlPanel: FingerprintControlPanel
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val currentPinInput = StringBuilder()
@@ -215,6 +217,18 @@ class MainActivity : AppCompatActivity() {
                 faceRecognitionView.clear()
             }
         )
+        fingerprintControlPanel = FingerprintControlPanel(
+            activity = this,
+            binding = binding,
+            securityPrefs = securityPrefs,
+            onShowDialog = { dialog ->
+                activeModalDialog?.dismiss()
+                activeModalDialog = dialog
+                dialog.setOnDismissListener {
+                    if (activeModalDialog === dialog) activeModalDialog = null
+                }
+            }
+        )
 
         setShowWhenLocked(true)
         window.attributes = window.attributes.apply {
@@ -245,6 +259,7 @@ class MainActivity : AppCompatActivity() {
         setupLockScreenInputs()
         setupControlPanelActions()
         faceControlPanel.setup()
+        fingerprintControlPanel.setup()
         setupPowerBanner()
         registerReceivers()
 
@@ -355,9 +370,13 @@ class MainActivity : AppCompatActivity() {
     private fun handleIntentState(intent: Intent?) {
         val lockEngage = intent?.getBooleanExtra(LockMonitorService.EXTRA_LOCK_ENGAGE, false) == true
         val showPowerWarn = intent?.getBooleanExtra(LockMonitorService.EXTRA_SHOW_POWER_WARNING, false) == true
+        val openControlPanelExtra =
+            intent?.getBooleanExtra(LockMonitorService.EXTRA_OPEN_CONTROL_PANEL, false) == true
 
         if (lockEngage) {
             securityPrefs.isLocked = true
+        } else if (openControlPanelExtra && !securityPrefs.isLocked) {
+            isControlPanelOpen = true
         }
 
         if (securityPrefs.isLocked) {
@@ -903,6 +922,9 @@ class MainActivity : AppCompatActivity() {
         // Face Recognition card
         faceControlPanel.refresh()
 
+        // Fingerprint Gestures card
+        fingerprintControlPanel.refresh()
+
         // Target Main Launcher card
         val targetPkg = securityPrefs.getTargetLauncher()
         if (!targetPkg.isNullOrEmpty() && LauncherUtils.isPackageInstalled(this, targetPkg)) {
@@ -1381,6 +1403,7 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
         isForegroundActive = false
         faceRecognitionManager.release()
+        fingerprintControlPanel.release()
         stopShadeCollapseLoop()
         lockoutTimer?.cancel()
         powerWarningDismissRunnable?.let { mainHandler.removeCallbacks(it) }
