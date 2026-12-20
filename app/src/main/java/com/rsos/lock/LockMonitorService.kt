@@ -24,10 +24,12 @@ import android.view.View
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.rsos.lock.fingerprint.FingerprintGestureController
 
 class LockMonitorService : Service() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private lateinit var fingerprintGestureController: FingerprintGestureController
     private var systemEventReceiver: BroadcastReceiver? = null
     private var topNotificationBlockerView: View? = null
     private var bottomGestureBlockerView: View? = null
@@ -67,6 +69,8 @@ class LockMonitorService : Service() {
         createNotificationChannels()
         startForeground(FOREGROUND_NOTIFICATION_ID, buildForegroundNotification())
         registerSystemEventReceiver()
+        fingerprintGestureController = FingerprintGestureController(this)
+        fingerprintGestureController.start()
         RootPropertyHelper.clearStatusBarDisableFlagsAsync()
         syncOverlayGuardsInternal()
     }
@@ -114,6 +118,9 @@ class LockMonitorService : Service() {
         super.onDestroy()
         cancelEscapeWatchdog()
         unregisterSystemEventReceiver()
+        if (::fingerprintGestureController.isInitialized) {
+            fingerprintGestureController.stop()
+        }
         removeAllOverlayGuards()
         RootPropertyHelper.clearStatusBarDisableFlagsAsync()
     }
@@ -129,6 +136,9 @@ class LockMonitorService : Service() {
                         isTemporarilySuspended = false
                         SecurityPrefs.getInstance(ctx).isLocked = true
                         RootPropertyHelper.setLockedPropertyAsync(true)
+                        if (::fingerprintGestureController.isInitialized) {
+                            fingerprintGestureController.onScreenOff()
+                        }
                         syncOverlayGuardsInternal()
                         // Stage MainActivity immediately on SCREEN_OFF to prevent 1-frame launcher flash on wake
                         lastLockLaunchElapsedMs = SystemClock.elapsedRealtime()
@@ -136,6 +146,9 @@ class LockMonitorService : Service() {
                     }
 
                     Intent.ACTION_SCREEN_ON -> {
+                        if (::fingerprintGestureController.isInitialized) {
+                            fingerprintGestureController.onScreenOn()
+                        }
                         if (SecurityPrefs.getInstance(ctx).isLocked) {
                             isTemporarilySuspended = false
                             RootPropertyHelper.setLockedPropertyAsync(true)
@@ -459,6 +472,7 @@ class LockMonitorService : Service() {
         const val ACTION_SCHEDULE_ESCAPE_CHECK = "com.rsos.lock.ACTION_SCHEDULE_ESCAPE_CHECK"
         const val EXTRA_LOCK_ENGAGE = "extra_lock_engage"
         const val EXTRA_SHOW_POWER_WARNING = "extra_show_power_warning"
+        const val EXTRA_OPEN_CONTROL_PANEL = "extra_open_control_panel"
         const val EXTRA_SUSPEND_GUARDS = "extra_suspend_guards"
 
         private const val CHANNEL_ID_SECURITY_LAYER = "rsos_security_layer"

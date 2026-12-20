@@ -2,6 +2,9 @@ package com.rsos.lock
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.rsos.lock.fingerprint.FingerprintGestureAction
+import com.rsos.lock.fingerprint.FingerprintGestureConfig
+import com.rsos.lock.fingerprint.FingerprintGestureType
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -68,6 +71,160 @@ class SecurityPrefs private constructor(context: Context) : LockoutStore {
         set(value) {
             prefs.edit().putBoolean(KEY_SHOW_BATTERY_CHARGING_STATUS, value).apply()
         }
+
+    var fingerprintGesturesEnabled: Boolean
+        get() = prefs.getBoolean(KEY_FP_ENABLED, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_FP_ENABLED, value).apply()
+        }
+
+    var fingerprintInputNodePath: String
+        get() = prefs.getString(KEY_FP_NODE_PATH, "").orEmpty().trim()
+        set(value) {
+            val cleaned = value.trim()
+            val previous = prefs.getString(KEY_FP_NODE_PATH, "").orEmpty().trim()
+            prefs.edit().apply {
+                putString(KEY_FP_NODE_PATH, cleaned)
+                if (cleaned != previous) {
+                    putBoolean(KEY_FP_NODE_CONFIRMED, false)
+                }
+            }.apply()
+        }
+
+    var fingerprintNodeConfirmed: Boolean
+        get() = prefs.getBoolean(KEY_FP_NODE_CONFIRMED, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_FP_NODE_CONFIRMED, value).apply()
+        }
+
+    var fingerprintLongTapMs: Long
+        get() = prefs.getLong(
+            KEY_FP_LONG_TAP_MS,
+            FingerprintGestureConfig.DEFAULT_LONG_TAP_MS
+        ).coerceIn(
+            FingerprintGestureConfig.MIN_LONG_TAP_MS,
+            FingerprintGestureConfig.MAX_LONG_TAP_MS
+        )
+        set(value) {
+            val clamped = value.coerceIn(
+                FingerprintGestureConfig.MIN_LONG_TAP_MS,
+                FingerprintGestureConfig.MAX_LONG_TAP_MS
+            )
+            prefs.edit().putLong(KEY_FP_LONG_TAP_MS, clamped).apply()
+        }
+
+    var fingerprintDoubleTapMs: Long
+        get() = prefs.getLong(
+            KEY_FP_DOUBLE_TAP_MS,
+            FingerprintGestureConfig.DEFAULT_DOUBLE_TAP_MS
+        ).coerceIn(
+            FingerprintGestureConfig.MIN_DOUBLE_TAP_MS,
+            FingerprintGestureConfig.MAX_DOUBLE_TAP_MS
+        )
+        set(value) {
+            val clamped = value.coerceIn(
+                FingerprintGestureConfig.MIN_DOUBLE_TAP_MS,
+                FingerprintGestureConfig.MAX_DOUBLE_TAP_MS
+            )
+            prefs.edit().putLong(KEY_FP_DOUBLE_TAP_MS, clamped).apply()
+        }
+
+    var fingerprintScreenOffSingleTap: FingerprintGestureAction
+        get() = FingerprintGestureAction.fromPrefValue(
+            prefs.getString(KEY_FP_SCREEN_OFF_SINGLE_TAP, null),
+            FingerprintGestureAction.SCREEN_OFF_OPTIONS,
+            FingerprintGestureAction.WAKE_SCREEN
+        )
+        set(value) {
+            prefs.edit().putString(KEY_FP_SCREEN_OFF_SINGLE_TAP, value.prefValue).apply()
+        }
+
+    var fingerprintScreenOffLongTap: FingerprintGestureAction
+        get() = FingerprintGestureAction.fromPrefValue(
+            prefs.getString(KEY_FP_SCREEN_OFF_LONG_TAP, null),
+            FingerprintGestureAction.SCREEN_OFF_OPTIONS,
+            FingerprintGestureAction.WAKE_SCREEN
+        )
+        set(value) {
+            prefs.edit().putString(KEY_FP_SCREEN_OFF_LONG_TAP, value.prefValue).apply()
+        }
+
+    var fingerprintScreenOnSingleTap: FingerprintGestureAction
+        get() = FingerprintGestureAction.fromPrefValue(
+            prefs.getString(KEY_FP_SCREEN_ON_SINGLE_TAP, null),
+            FingerprintGestureAction.SCREEN_ON_OPTIONS,
+            FingerprintGestureAction.LOCK_SCREEN
+        )
+        set(value) {
+            prefs.edit().putString(KEY_FP_SCREEN_ON_SINGLE_TAP, value.prefValue).apply()
+        }
+
+    var fingerprintScreenOnDoubleTap: FingerprintGestureAction
+        get() = FingerprintGestureAction.fromPrefValue(
+            prefs.getString(KEY_FP_SCREEN_ON_DOUBLE_TAP, null),
+            FingerprintGestureAction.SCREEN_ON_OPTIONS,
+            FingerprintGestureAction.OPEN_CONTROL_PANEL
+        )
+        set(value) {
+            prefs.edit().putString(KEY_FP_SCREEN_ON_DOUBLE_TAP, value.prefValue).apply()
+        }
+
+    var fingerprintScreenOnLongTap: FingerprintGestureAction
+        get() = FingerprintGestureAction.fromPrefValue(
+            prefs.getString(KEY_FP_SCREEN_ON_LONG_TAP, null),
+            FingerprintGestureAction.SCREEN_ON_OPTIONS,
+            FingerprintGestureAction.SHOW_POWER_OPTIONS
+        )
+        set(value) {
+            prefs.edit().putString(KEY_FP_SCREEN_ON_LONG_TAP, value.prefValue).apply()
+        }
+
+    fun getFingerprintScreenOnAppPackage(gesture: FingerprintGestureType): String {
+        val key = when (gesture) {
+            FingerprintGestureType.SINGLE_TAP -> KEY_FP_ON_SINGLE_APP_PKG
+            FingerprintGestureType.DOUBLE_TAP -> KEY_FP_ON_DOUBLE_APP_PKG
+            FingerprintGestureType.LONG_TAP -> KEY_FP_ON_LONG_APP_PKG
+        }
+        return prefs.getString(key, "").orEmpty().trim()
+    }
+
+    fun setFingerprintScreenOnAppPackage(gesture: FingerprintGestureType, packageName: String) {
+        val key = when (gesture) {
+            FingerprintGestureType.SINGLE_TAP -> KEY_FP_ON_SINGLE_APP_PKG
+            FingerprintGestureType.DOUBLE_TAP -> KEY_FP_ON_DOUBLE_APP_PKG
+            FingerprintGestureType.LONG_TAP -> KEY_FP_ON_LONG_APP_PKG
+        }
+        prefs.edit().putString(key, packageName.trim()).apply()
+    }
+
+    fun getFingerprintGestureConfig(): FingerprintGestureConfig {
+        return FingerprintGestureConfig(
+            enabled = fingerprintGesturesEnabled,
+            inputNodePath = fingerprintInputNodePath,
+            longTapThresholdMs = fingerprintLongTapMs,
+            doubleTapWindowMs = fingerprintDoubleTapMs,
+            screenOffSingleTap = fingerprintScreenOffSingleTap,
+            screenOffLongTap = fingerprintScreenOffLongTap,
+            screenOnSingleTap = fingerprintScreenOnSingleTap,
+            screenOnDoubleTap = fingerprintScreenOnDoubleTap,
+            screenOnLongTap = fingerprintScreenOnLongTap,
+            screenOnSingleTapApp = getFingerprintScreenOnAppPackage(FingerprintGestureType.SINGLE_TAP),
+            screenOnDoubleTapApp = getFingerprintScreenOnAppPackage(FingerprintGestureType.DOUBLE_TAP),
+            screenOnLongTapApp = getFingerprintScreenOnAppPackage(FingerprintGestureType.LONG_TAP)
+        )
+    }
+
+    fun registerOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener
+    ) {
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unregisterOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener
+    ) {
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
+    }
 
     override var failedAttempts: Int
         get() = prefs.getInt(KEY_FAILED_ATTEMPTS, 0)
@@ -154,6 +311,36 @@ class SecurityPrefs private constructor(context: Context) : LockoutStore {
         private const val KEY_SHOW_BATTERY_PROGRESS_BAR = "show_battery_progress_bar"
         private const val KEY_SHOW_BATTERY_PERCENTAGE = "show_battery_percentage"
         private const val KEY_SHOW_BATTERY_CHARGING_STATUS = "show_battery_charging_status"
+
+        const val KEY_FP_ENABLED = "fp_gestures_enabled"
+        const val KEY_FP_NODE_PATH = "fp_input_node_path"
+        const val KEY_FP_NODE_CONFIRMED = "fp_input_node_confirmed"
+        const val KEY_FP_LONG_TAP_MS = "fp_long_tap_ms"
+        const val KEY_FP_DOUBLE_TAP_MS = "fp_double_tap_ms"
+        const val KEY_FP_SCREEN_OFF_SINGLE_TAP = "fp_screen_off_single_tap"
+        const val KEY_FP_SCREEN_OFF_LONG_TAP = "fp_screen_off_long_tap"
+        const val KEY_FP_SCREEN_ON_SINGLE_TAP = "fp_screen_on_single_tap"
+        const val KEY_FP_SCREEN_ON_DOUBLE_TAP = "fp_screen_on_double_tap"
+        const val KEY_FP_SCREEN_ON_LONG_TAP = "fp_screen_on_long_tap"
+        const val KEY_FP_ON_SINGLE_APP_PKG = "fp_screen_on_single_app_pkg"
+        const val KEY_FP_ON_DOUBLE_APP_PKG = "fp_screen_on_double_app_pkg"
+        const val KEY_FP_ON_LONG_APP_PKG = "fp_screen_on_long_app_pkg"
+
+        val FINGERPRINT_PREF_KEYS: Set<String> = setOf(
+            KEY_FP_ENABLED,
+            KEY_FP_NODE_PATH,
+            KEY_FP_NODE_CONFIRMED,
+            KEY_FP_LONG_TAP_MS,
+            KEY_FP_DOUBLE_TAP_MS,
+            KEY_FP_SCREEN_OFF_SINGLE_TAP,
+            KEY_FP_SCREEN_OFF_LONG_TAP,
+            KEY_FP_SCREEN_ON_SINGLE_TAP,
+            KEY_FP_SCREEN_ON_DOUBLE_TAP,
+            KEY_FP_SCREEN_ON_LONG_TAP,
+            KEY_FP_ON_SINGLE_APP_PKG,
+            KEY_FP_ON_DOUBLE_APP_PKG,
+            KEY_FP_ON_LONG_APP_PKG
+        )
 
         const val MIN_PIN_LENGTH = 4
         const val MAX_PIN_LENGTH = 6

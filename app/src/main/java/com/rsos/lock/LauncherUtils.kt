@@ -36,6 +36,47 @@ object LauncherUtils {
         return launchers.sortedBy { it.label.lowercase() }
     }
 
+    fun getInstalledLaunchableApps(context: Context): List<LauncherAppInfo> {
+        val pm = context.packageManager
+        val launchIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+
+        val resolveInfos = pm.queryIntentActivities(launchIntent, PackageManager.MATCH_ALL)
+        val selfPackage = context.packageName
+        val seenPackages = HashSet<String>()
+        val apps = mutableListOf<LauncherAppInfo>()
+
+        for (info in resolveInfos) {
+            val pkg = info.activityInfo?.packageName ?: continue
+            if (pkg == selfPackage || !seenPackages.add(pkg)) continue
+
+            val label = info.loadLabel(pm)?.toString().orEmpty().ifBlank { pkg }
+            val icon = try {
+                info.loadIcon(pm)
+            } catch (_: Exception) {
+                null
+            }
+            apps.add(LauncherAppInfo(label = label, packageName = pkg, icon = icon))
+        }
+
+        return apps.sortedBy { it.label.lowercase() }
+    }
+
+    fun launchAppByPackage(context: Context, packageName: String): Boolean {
+        if (packageName.isBlank() || !isPackageInstalled(context, packageName)) return false
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        } ?: return false
+
+        return try {
+            context.startActivity(launchIntent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun isPackageInstalled(context: Context, packageName: String): Boolean {
         return try {
             context.packageManager.getApplicationInfo(packageName, 0)
