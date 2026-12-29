@@ -1370,11 +1370,11 @@
                         </com.google.android.material.textfield.TextInputLayout>
 
                         <com.google.android.material.textfield.TextInputLayout
-                            android:id="@+id/tilFpOffLong"
+                            android:id="@+id/tilFpOffDouble"
                             style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="Long Tap"
+                            android:hint="Double Tap"
                             app:boxBackgroundColor="@color/surface_elevated"
                             app:boxCornerRadiusBottomEnd="10dp"
                             app:boxCornerRadiusBottomStart="10dp"
@@ -1385,7 +1385,7 @@
                             app:hintTextColor="@color/text_secondary">
 
                             <AutoCompleteTextView
-                                android:id="@+id/dropdownFpOffLong"
+                                android:id="@+id/dropdownFpOffDouble"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:inputType="none"
@@ -1398,7 +1398,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:fontFamily="monospace"
-                            android:text="Double tap is ignored when the screen is off."
+                            android:text="Long tap is ignored when the screen is off."
                             android:textColor="@color/text_muted"
                             android:textSize="10sp" />
 

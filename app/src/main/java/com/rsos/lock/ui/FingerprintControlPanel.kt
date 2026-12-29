@@ -49,10 +49,10 @@ class FingerprintControlPanel(
         }
 
         setupDropdown(
-            view = binding.dropdownFpOffLong,
+            view = binding.dropdownFpOffDouble,
             options = FingerprintGestureAction.SCREEN_OFF_OPTIONS
         ) { selected ->
-            securityPrefs.fingerprintScreenOffLongTap = selected
+            securityPrefs.fingerprintScreenOffDoubleTap = selected
         }
 
         setupDropdown(
@@ -165,7 +165,7 @@ class FingerprintControlPanel(
             binding.switchFpMaster.isChecked = enabled
 
             binding.dropdownFpOffSingle.setText(securityPrefs.fingerprintScreenOffSingleTap.label, false)
-            binding.dropdownFpOffLong.setText(securityPrefs.fingerprintScreenOffLongTap.label, false)
+            binding.dropdownFpOffDouble.setText(securityPrefs.fingerprintScreenOffDoubleTap.label, false)
             val onSingleAction = securityPrefs.fingerprintScreenOnSingleTap
             val onDoubleAction = securityPrefs.fingerprintScreenOnDoubleTap
             val onLongAction = securityPrefs.fingerprintScreenOnLongTap
