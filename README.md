@@ -39,7 +39,7 @@ A lightweight, OLED-dark Android 12 (`API 31`) visual gatekeeper layer designed 
 - **Capacitive Fingerprint Gestures (No Biometrics Required):**
   - Turns the fingerprint sensor into a state-aware capacitive hardware button inside `LockMonitorService` without Android's native screen lock or enrolled fingerprint templates.
   - Default mapping:
-    - **Screen Off:** Single Tap / Long Tap → Wake Screen (`Double Tap` ignored).
+    - **Screen Off:** Single Tap / Double Tap → Wake Screen (`Long Tap` ignored).
     - **Screen On (Home / Unlocked):** Single Tap → Lock Screen, Double Tap → Open RSOS Control Panel, Long Tap → Power Options.
     - **Inside RSOS Lock:** All taps ignored to prevent accidental loops.
   - Extra selectable dropdown actions: **Flashlight** toggle (both Screen-Off and Screen-On, synced via `CameraManager.TorchCallback`) and **Open App** (Screen-On / Unlocked only, with a per-gesture installed-app picker).
