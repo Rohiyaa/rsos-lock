@@ -65,11 +65,11 @@ class FingerprintGestureDetectorTest {
             cfg.resolveAction(isScreenOn = false, isInRsosLock = true, FingerprintGestureType.SINGLE_TAP)
         )
         assertEquals(
-            FingerprintGestureAction.DISABLED,
+            FingerprintGestureAction.WAKE_SCREEN,
             cfg.resolveAction(isScreenOn = false, isInRsosLock = true, FingerprintGestureType.DOUBLE_TAP)
         )
         assertEquals(
-            FingerprintGestureAction.WAKE_SCREEN,
+            FingerprintGestureAction.DISABLED,
             cfg.resolveAction(isScreenOn = false, isInRsosLock = true, FingerprintGestureType.LONG_TAP)
         )
 
@@ -113,7 +113,7 @@ class FingerprintGestureDetectorTest {
             enabled = true,
             inputNodePath = "/dev/input/event4",
             screenOffSingleTap = FingerprintGestureAction.DISABLED,
-            screenOffLongTap = FingerprintGestureAction.DISABLED
+            screenOffDoubleTap = FingerprintGestureAction.DISABLED
         )
         assertFalse(noScreenOff.hasAnyScreenOffGesture)
         assertTrue(noScreenOff.canRunListener)
@@ -130,7 +130,7 @@ class FingerprintGestureDetectorTest {
             enabled = true,
             inputNodePath = "/dev/input/event4",
             screenOffSingleTap = FingerprintGestureAction.TOGGLE_FLASHLIGHT,
-            screenOffLongTap = FingerprintGestureAction.OPEN_APP,
+            screenOffDoubleTap = FingerprintGestureAction.OPEN_APP,
             screenOnSingleTap = FingerprintGestureAction.OPEN_APP,
             screenOnDoubleTap = FingerprintGestureAction.TOGGLE_FLASHLIGHT,
             screenOnLongTap = FingerprintGestureAction.OPEN_APP,
@@ -155,7 +155,7 @@ class FingerprintGestureDetectorTest {
         // Open App is strictly blocked when screen is off or inside lock
         assertEquals(
             FingerprintGestureAction.DISABLED,
-            cfg.resolveAction(isScreenOn = false, isInRsosLock = true, FingerprintGestureType.LONG_TAP)
+            cfg.resolveAction(isScreenOn = false, isInRsosLock = true, FingerprintGestureType.DOUBLE_TAP)
         )
         assertEquals(
             FingerprintGestureAction.DISABLED,
@@ -169,6 +169,67 @@ class FingerprintGestureDetectorTest {
         )
         assertEquals("com.example.camera", cfg.resolveAppPackage(FingerprintGestureType.SINGLE_TAP))
         assertEquals("com.example.notes", cfg.resolveAppPackage(FingerprintGestureType.LONG_TAP))
+    }
+
+    @Test
+    fun `shouldWaitForDoubleTap respects screen-off double tap and lock state`() {
+        val disabledMaster = FingerprintGestureConfig(enabled = false)
+        assertFalse(disabledMaster.shouldWaitForDoubleTap(isScreenOn = false, isInRsosLock = true))
+        assertFalse(disabledMaster.shouldWaitForDoubleTap(isScreenOn = true, isInRsosLock = false))
+
+        val enabledDefaults = FingerprintGestureConfig(enabled = true)
+        assertTrue(enabledDefaults.shouldWaitForDoubleTap(isScreenOn = false, isInRsosLock = true))
+        assertTrue(enabledDefaults.shouldWaitForDoubleTap(isScreenOn = false, isInRsosLock = false))
+        assertTrue(enabledDefaults.shouldWaitForDoubleTap(isScreenOn = true, isInRsosLock = false))
+        assertFalse(enabledDefaults.shouldWaitForDoubleTap(isScreenOn = true, isInRsosLock = true))
+
+        val offDoubleDisabled = enabledDefaults.copy(
+            screenOffDoubleTap = FingerprintGestureAction.DISABLED
+        )
+        assertFalse(offDoubleDisabled.shouldWaitForDoubleTap(isScreenOn = false, isInRsosLock = true))
+        assertTrue(offDoubleDisabled.shouldWaitForDoubleTap(isScreenOn = true, isInRsosLock = false))
+
+        val onDoubleDisabled = enabledDefaults.copy(
+            screenOnDoubleTap = FingerprintGestureAction.DISABLED
+        )
+        assertTrue(onDoubleDisabled.shouldWaitForDoubleTap(isScreenOn = false, isInRsosLock = true))
+        assertFalse(onDoubleDisabled.shouldWaitForDoubleTap(isScreenOn = true, isInRsosLock = false))
+    }
+
+    @Test
+    fun `screen-off double tap resolves flashlight without triggering single tap`() {
+        val cfg = FingerprintGestureConfig(
+            enabled = true,
+            inputNodePath = "/dev/input/event4",
+            screenOffSingleTap = FingerprintGestureAction.WAKE_SCREEN,
+            screenOffDoubleTap = FingerprintGestureAction.TOGGLE_FLASHLIGHT
+        )
+        val scheduler = FakeScheduler()
+        val emitted = mutableListOf<FingerprintGestureType>()
+        val detector = FingerprintGestureDetector(
+            scheduler = scheduler,
+            clockMs = { scheduler.nowMs },
+            getConfig = { cfg },
+            shouldWaitForDoubleTap = { cfg.shouldWaitForDoubleTap(isScreenOn = false, isInRsosLock = true) },
+            onGesture = { emitted.add(it) }
+        )
+
+        // Two taps within window -> DOUBLE_TAP -> TOGGLE_FLASHLIGHT
+        detector.onEvent(RawTouchEvent.DOWN)
+        scheduler.advanceBy(80L)
+        detector.onEvent(RawTouchEvent.UP)
+        scheduler.advanceBy(120L)
+        detector.onEvent(RawTouchEvent.DOWN)
+        scheduler.advanceBy(80L)
+        detector.onEvent(RawTouchEvent.UP)
+
+        assertEquals(listOf(FingerprintGestureType.DOUBLE_TAP), emitted)
+        assertEquals(
+            FingerprintGestureAction.TOGGLE_FLASHLIGHT,
+            cfg.resolveAction(isScreenOn = false, isInRsosLock = true, emitted.single())
+        )
+        scheduler.advanceBy(500L)
+        assertEquals(listOf(FingerprintGestureType.DOUBLE_TAP), emitted)
     }
 
     @Test
