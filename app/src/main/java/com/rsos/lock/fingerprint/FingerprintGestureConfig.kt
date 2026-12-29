@@ -51,7 +51,7 @@ data class FingerprintGestureConfig(
     val longTapThresholdMs: Long = DEFAULT_LONG_TAP_MS,
     val doubleTapWindowMs: Long = DEFAULT_DOUBLE_TAP_MS,
     val screenOffSingleTap: FingerprintGestureAction = FingerprintGestureAction.WAKE_SCREEN,
-    val screenOffLongTap: FingerprintGestureAction = FingerprintGestureAction.WAKE_SCREEN,
+    val screenOffDoubleTap: FingerprintGestureAction = FingerprintGestureAction.WAKE_SCREEN,
     val screenOnSingleTap: FingerprintGestureAction = FingerprintGestureAction.LOCK_SCREEN,
     val screenOnDoubleTap: FingerprintGestureAction = FingerprintGestureAction.OPEN_CONTROL_PANEL,
     val screenOnLongTap: FingerprintGestureAction = FingerprintGestureAction.SHOW_POWER_OPTIONS,
@@ -64,7 +64,7 @@ data class FingerprintGestureConfig(
 
     val hasAnyScreenOffGesture: Boolean
         get() = screenOffSingleTap != FingerprintGestureAction.DISABLED ||
-            screenOffLongTap != FingerprintGestureAction.DISABLED
+            screenOffDoubleTap != FingerprintGestureAction.DISABLED
 
     val hasAnyScreenOnGesture: Boolean
         get() = screenOnSingleTap != FingerprintGestureAction.DISABLED ||
@@ -92,8 +92,8 @@ data class FingerprintGestureConfig(
         return if (!isScreenOn) {
             val action = when (gesture) {
                 FingerprintGestureType.SINGLE_TAP -> screenOffSingleTap
-                FingerprintGestureType.DOUBLE_TAP -> FingerprintGestureAction.DISABLED
-                FingerprintGestureType.LONG_TAP -> screenOffLongTap
+                FingerprintGestureType.DOUBLE_TAP -> screenOffDoubleTap
+                FingerprintGestureType.LONG_TAP -> FingerprintGestureAction.DISABLED
             }
             // Open App is strictly restricted to Screen-On (Home / Unlocked) mode.
             if (action == FingerprintGestureAction.OPEN_APP) {
@@ -120,7 +120,10 @@ data class FingerprintGestureConfig(
 
     fun shouldWaitForDoubleTap(isScreenOn: Boolean, isInRsosLock: Boolean): Boolean {
         if (!enabled) return false
-        if (!isScreenOn || isInRsosLock) return false
+        if (!isScreenOn) {
+            return screenOffDoubleTap != FingerprintGestureAction.DISABLED
+        }
+        if (isInRsosLock) return false
         return screenOnDoubleTap != FingerprintGestureAction.DISABLED
     }
 

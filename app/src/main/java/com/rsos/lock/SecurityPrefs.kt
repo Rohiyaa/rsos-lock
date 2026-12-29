@@ -139,14 +139,14 @@ class SecurityPrefs private constructor(context: Context) : LockoutStore {
             prefs.edit().putString(KEY_FP_SCREEN_OFF_SINGLE_TAP, value.prefValue).apply()
         }
 
-    var fingerprintScreenOffLongTap: FingerprintGestureAction
+    var fingerprintScreenOffDoubleTap: FingerprintGestureAction
         get() = FingerprintGestureAction.fromPrefValue(
-            prefs.getString(KEY_FP_SCREEN_OFF_LONG_TAP, null),
+            prefs.getString(KEY_FP_SCREEN_OFF_DOUBLE_TAP, null),
             FingerprintGestureAction.SCREEN_OFF_OPTIONS,
             FingerprintGestureAction.WAKE_SCREEN
         )
         set(value) {
-            prefs.edit().putString(KEY_FP_SCREEN_OFF_LONG_TAP, value.prefValue).apply()
+            prefs.edit().putString(KEY_FP_SCREEN_OFF_DOUBLE_TAP, value.prefValue).apply()
         }
 
     var fingerprintScreenOnSingleTap: FingerprintGestureAction
@@ -204,7 +204,7 @@ class SecurityPrefs private constructor(context: Context) : LockoutStore {
             longTapThresholdMs = fingerprintLongTapMs,
             doubleTapWindowMs = fingerprintDoubleTapMs,
             screenOffSingleTap = fingerprintScreenOffSingleTap,
-            screenOffLongTap = fingerprintScreenOffLongTap,
+            screenOffDoubleTap = fingerprintScreenOffDoubleTap,
             screenOnSingleTap = fingerprintScreenOnSingleTap,
             screenOnDoubleTap = fingerprintScreenOnDoubleTap,
             screenOnLongTap = fingerprintScreenOnLongTap,
@@ -318,7 +318,7 @@ class SecurityPrefs private constructor(context: Context) : LockoutStore {
         const val KEY_FP_LONG_TAP_MS = "fp_long_tap_ms"
         const val KEY_FP_DOUBLE_TAP_MS = "fp_double_tap_ms"
         const val KEY_FP_SCREEN_OFF_SINGLE_TAP = "fp_screen_off_single_tap"
-        const val KEY_FP_SCREEN_OFF_LONG_TAP = "fp_screen_off_long_tap"
+        const val KEY_FP_SCREEN_OFF_DOUBLE_TAP = "fp_screen_off_double_tap"
         const val KEY_FP_SCREEN_ON_SINGLE_TAP = "fp_screen_on_single_tap"
         const val KEY_FP_SCREEN_ON_DOUBLE_TAP = "fp_screen_on_double_tap"
         const val KEY_FP_SCREEN_ON_LONG_TAP = "fp_screen_on_long_tap"
@@ -333,7 +333,7 @@ class SecurityPrefs private constructor(context: Context) : LockoutStore {
             KEY_FP_LONG_TAP_MS,
             KEY_FP_DOUBLE_TAP_MS,
             KEY_FP_SCREEN_OFF_SINGLE_TAP,
-            KEY_FP_SCREEN_OFF_LONG_TAP,
+            KEY_FP_SCREEN_OFF_DOUBLE_TAP,
             KEY_FP_SCREEN_ON_SINGLE_TAP,
             KEY_FP_SCREEN_ON_DOUBLE_TAP,
             KEY_FP_SCREEN_ON_LONG_TAP,
